@@ -15,6 +15,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Ekstrak zip proyek
+        run: |
+          if [ ! -f settings.gradle.kts ]; then
+            ZIP=$(ls ps2launcher*.zip 2>/dev/null | head -n 1)
+            [ -n "$ZIP" ] || { echo "::error::Upload ps2launcher.zip ke halaman utama repo"; exit 1; }
+            unzip -o "$ZIP" -d /tmp/proyek
+            cp -a /tmp/proyek/ps2launcher/. .
+          fi
+
       - name: Cek file proyek
         run: |
           for f in settings.gradle.kts build.gradle.kts app/build.gradle.kts app/src/main/cpp/LibretroBridge.cpp; do
