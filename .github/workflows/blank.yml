@@ -1,0 +1,64 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK, NDK, CMake
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.4'
+
+      - name: Generate Gradle wrapper
+        run: |
+          gradle wrapper --gradle-version 8.4 --distribution-type bin
+          chmod +x gradlew
+
+      - name: Fetch Play! core
+        run: |
+          DEST=app/src/main/jniLibs/arm64-v8a/libplay_libretro.so
+          if [ ! -f "$DEST" ]; then
+            curl -fL --retry 3 -o /tmp/core.zip \
+              https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/play_libretro_android.so.zip
+            unzip -o /tmp/core.zip -d /tmp/core
+            mv /tmp/core/play_libretro_android.so "$DEST"
+          fi
+          file "$DEST" | grep -q "ARM aarch64"
+          sha256sum "$DEST"
+
+      # Kunci debug yang sama antar build, agar update APK tidak perlu uninstall
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
+      - name: Ensure debug keystore
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Build
+        run: ./gradlew assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
